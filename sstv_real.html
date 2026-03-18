@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSTV — Émission & Réception</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Share+Tech+Mono&display=swap');
+ 
+:root {
+  --bg:    #030d1a;
+  --panel: #051525;
+  --border:#0a3a5a;
+  --cyan:  #00e5ff;
+  --green: #00e676;
+  --warn:  #ff9100;
+  --red:   #ff1744;
+  --dim:   #4a7a9b;
+  --text:  #c8e8ff;
+}
+ 
+*{box-sizing:border-box;margin:0;padding:0}
+ 
+body {
+  background: radial-gradient(ellipse at 20% 0%, #051e3a 0%, var(--bg) 60%);
+  min-height:100vh;
+  font-family:'Share Tech Mono',monospace;
+  color:var(--text);
+}
+ 
+/* grid bg */
+body::before {
+  content:'';
+  position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+  background-size:32px 32px;
+  pointer-events:none;
+  animation:gridMove 25s linear infinite;
+}
+@keyframes gridMove{to{background-position:32px 32px}}
+ 
+h1 {
+  font-family:'Orbitron',monospace;
+  font-size:1.3rem;
+  letter-spacing:5px;
+  color:var(--cyan);
+  text-align:center;
+  padding:20px 0 10px;
+  text-shadow:0 0 20px rgba(0,229,255,.5);
+}
+.subtitle {
+  text-align:center;
+  font-size:.65rem;
+  color:var(--dim);
+  letter-spacing:3px;
+  text-transform:uppercase;
+  margin-bottom:24px;
+}
+ 
+.app {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:20px;
+  max-width:1100px;
+  margin:0 auto;
+  padding:0 20px 40px;
+}
+ 
+.box {
+  background:rgba(5,21,37,.85);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:22px;
+  position:relative;
+  overflow:hidden;
+  transition:border-color .3s;
+}
+.box:hover{border-color:rgba(0,229,255,.3)}
+.box::before {
+  content:'';
+  position:absolute;top:0;left:0;right:0;
+  height:2px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  opacity:.5;
+}
+ 
+.box-title {
+  font-family:'Orbitron',monospace;
+  font-size:.75rem;
+  letter-spacing:3px;
+  color:var(--cyan);
+  margin-bottom:18px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.box-title .led {
+  width:8px;height:8px;
+  border-radius:50%;
+  background:var(--dim);
+  flex-shrink:0;
+}
+.box-title .led.on { animation:pulse .8s infinite; }
+.box-title .led.green{background:var(--green);box-shadow:0 0 8px var(--green)}
+.box-title .led.red  {background:var(--red);  box-shadow:0 0 8px var(--red)}
+.box-title .led.warn {background:var(--warn); box-shadow:0 0 8px var(--warn)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+ 
+/* canvas */
+canvas {
+  display:block;
+  border:1px solid rgba(0,100,180,.3);
+  border-radius:8px;
+  background:#000;
+  cursor:crosshair;
+}
+#txCanvas{width:100%;image-rendering:pixelated}
+#rxCanvas{width:100%;image-rendering:pixelated}
+#specCanvas{width:100%;margin-top:10px}
+ 
+/* BUTTONS */
+.btn {
+  display:inline-flex;align-items:center;gap:8px;
+  padding:10px 20px;
+  font-family:'Orbitron',monospace;
+  font-size:.65rem;
+  font-weight:700;
+  letter-spacing:2px;
+  text-transform:uppercase;
+  border:1px solid;
+  border-radius:6px;
+  cursor:pointer;
+  transition:all .25s;
+  position:relative;overflow:hidden;
+}
+.btn::after {
+  content:'';
+  position:absolute;inset:0;
+  background:rgba(255,255,255,.1);
+  transform:translateX(-100%);
+  transition:transform .3s;
+}
+.btn:hover::after{transform:translateX(0)}
+.btn:active{transform:scale(.97)}
+ 
+.btn-tx {
+  background:linear-gradient(135deg,#0d3b6e,#1565c0);
+  border-color:rgba(0,229,255,.4);
+  color:var(--cyan);
+  box-shadow:0 4px 15px rgba(13,59,110,.6);
+}
+.btn-tx:hover{box-shadow:0 6px 25px rgba(21,101,192,.7),0 0 20px rgba(0,229,255,.2)}
+ 
+.btn-stop {
+  background:linear-gradient(135deg,#5a0000,#b71c1c);
+  border-color:rgba(255,23,68,.4);
+  color:#ff8a80;
+  box-shadow:0 4px 15px rgba(183,28,28,.5);
+}
+.btn-stop:hover{box-shadow:0 6px 25px rgba(255,23,68,.4)}
+ 
+.btn-rx {
+  background:linear-gradient(135deg,#004d30,#00695c);
+  border-color:rgba(0,230,118,.4);
+  color:var(--green);
+  box-shadow:0 4px 15px rgba(0,77,48,.6);
+}
+.btn-rx:hover{box-shadow:0 6px 25px rgba(0,230,118,.3)}
+ 
+.btn-save {
+  background:linear-gradient(135deg,#1a237e,#283593);
+  border-color:rgba(100,150,255,.4);
+  color:#9fa8da;
+}
+ 
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+ 
+/* progress */
+.prog-wrap {
+  height:6px;
+  background:rgba(0,30,60,.6);
+  border-radius:3px;
+  overflow:hidden;
+  margin-top:12px;
+}
+.prog {
+  height:100%;
+  border-radius:3px;
+  background:linear-gradient(90deg,#1565c0,var(--cyan),#00e676);
+  transition:width .1s;
+  width:0%;
+  position:relative;overflow:hidden;
+}
+.prog::after{
+  content:'';
+  position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
+  animation:shimmer 1.2s linear infinite;
+}
+@keyframes shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+ 
+/* status */
+.status {
+  font-size:.65rem;
+  color:var(--dim);
+  margin-top:8px;
+  min-height:18px;
+  transition:color .3s;
+}
+.status.ok {color:var(--green)}
+.status.warn{color:var(--warn)}
+.status.err {color:var(--red)}
+.status.run {color:var(--cyan)}
+ 
+/* select / input */
+select,input[type=file] {
+  background:rgba(0,20,50,.8);
+  border:1px solid rgba(0,100,180,.4);
+  border-radius:6px;
+  color:var(--text);
+  font-family:'Share Tech Mono',monospace;
+  font-size:.72rem;
+  padding:7px 10px;
+  outline:none;
+  cursor:pointer;
+  transition:border-color .25s;
+}
+select:hover,select:focus{border-color:var(--cyan)}
+ 
+label.file-btn {
+  display:inline-flex;align-items:center;gap:8px;
+  padding:9px 16px;
+  background:rgba(0,30,60,.6);
+  border:1px solid rgba(0,100,180,.4);
+  border-radius:6px;
+  font-size:.68rem;
+  cursor:pointer;
+  transition:all .25s;
+}
+label.file-btn:hover{border-color:var(--cyan);background:rgba(0,50,100,.5)}
+ 
+/* drawing tools */
+.tools {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin-bottom:12px;
+}
+.color-swatch {
+  width:22px;height:22px;
+  border-radius:4px;
+  border:2px solid transparent;
+  cursor:pointer;
+  transition:transform .2s,border-color .2s;
+}
+.color-swatch:hover{transform:scale(1.2)}
+.color-swatch.active{border-color:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+ 
+input[type=range].thin {
+  -webkit-appearance:none;
+  width:80px;height:3px;
+  background:rgba(0,60,120,.5);
+  border-radius:2px;
+  outline:none;cursor:pointer;
+}
+input[type=range].thin::-webkit-slider-thumb {
+  -webkit-appearance:none;
+  width:12px;height:12px;
+  border-radius:50%;
+  background:var(--cyan);
+  box-shadow:0 0 6px var(--cyan);
+}
+ 
+/* info grid */
+.info-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  gap:8px;margin-top:12px;
+}
+.info-cell{
+  background:rgba(0,20,50,.5);
+  border:1px solid rgba(0,60,120,.3);
+  border-radius:6px;
+  padding:8px;
+  text-align:center;
+}
+.info-cell .val{
+  font-family:'Orbitron',monospace;
+  font-size:.9rem;
+  color:var(--cyan);
+}
+.info-cell .lbl{font-size:.55rem;color:var(--dim);margin-top:2px}
+ 
+/* mode info pill */
+.mode-pill{
+  display:inline-block;
+  background:rgba(0,229,255,.1);
+  border:1px solid rgba(0,229,255,.3);
+  border-radius:20px;
+  padding:3px 12px;
+  font-size:.62rem;
+  color:var(--cyan);
+  margin-left:auto;
+}
+ 
+@media(max-width:700px){.app{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+ 
+<h1>SSTV STUDIO</h1>
+<div class="subtitle">Émission &amp; Réception — Martin M1 / Martin M2 — Web Audio API</div>
+ 
+<div class="app">
+ 
+<!-- ══════════════════════ TX ══════════════════════ -->
+<div class="box">
+  <div class="box-title">
+    <div class="led" id="txLed"></div>
+    ÉMISSION TX
+    <span class="mode-pill" id="txModePill">Martin M1</span>
+  </div>
+ 
+  <!-- draw tools -->
+  <div class="tools">
+    <span style="font-size:.62rem;color:var(--dim)">COULEUR:</span>
+    <div class="color-swatch active" style="background:#fff"    data-col="#ffffff" onclick="pickColor(this)"></div>
+    <div class="color-swatch" style="background:#ff1744"        data-col="#ff1744" onclick="pickColor(this)"></div>
+    <div class="color-swatch" style="background:#ff9100"        data-col="#ff9100" onclick="pickColor(this)"></div>
+    <div class="color-swatch" style="background:#00e676"        data-col="#00e676" onclick="pickColor(this)"></div>
+    <div class="color-swatch" style="background:#00e5ff"        data-col="#00e5ff" onclick="pickColor(this)"></div>
+    <div class="color-swatch" style="background:#2979ff"        data-col="#2979ff" onclick="pickColor(this)"></div>
+    <div class="color-swatch" style="background:#000000;border:1px solid #333" data-col="#000000" onclick="pickColor(this)"></div>
+    <input type="color" id="customCol" value="#ffffff" style="width:22px;height:22px;border:none;background:none;cursor:pointer;padding:0" oninput="currentColor=this.value">
+    <span style="font-size:.62rem;color:var(--dim);margin-left:4px">TAILLE:</span>
+    <input type="range" class="thin" min="1" max="20" value="4" oninput="brushSize=+this.value">
+    <button class="btn btn-stop" style="padding:5px 10px;font-size:.55rem" onclick="clearTx()">✕ VIDER</button>
+    <label class="file-btn" style="font-size:.62rem">
+      📂 IMAGE
+      <input type="file" accept="image/*" style="display:none" onchange="loadTxImage(event)">
+    </label>
+  </div>
+ 
+  <canvas id="txCanvas" width="320" height="240"></canvas>
+ 
+  <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap">
+    <span style="font-size:.65rem;color:var(--dim)">MODE:</span>
+    <select id="modeSelect" onchange="document.getElementById('txModePill').textContent=this.options[this.selectedIndex].text">
+      <option value="M1">Martin M1  (114s · 320×256)</option>
+      <option value="M2">Martin M2  (58s  · 320×256)</option>
+    </select>
+  </div>
+ 
+  <div class="btn-row">
+    <button class="btn btn-tx"   id="btnTx"   onclick="startTX()">▶ ÉMETTRE</button>
+    <button class="btn btn-stop" id="btnStop"  onclick="stopTX()" style="display:none">■ STOP</button>
+  </div>
+ 
+  <div class="prog-wrap"><div class="prog" id="txProg"></div></div>
+  <div class="status" id="txStatus">Dessinez ou chargez une image, puis cliquez ÉMETTRE.</div>
+ 
+  <div class="info-grid">
+    <div class="info-cell"><div class="val" id="infoTime">—</div><div class="lbl">DURÉE</div></div>
+    <div class="info-cell"><div class="val" id="infoFreq">1500 Hz</div><div class="lbl">FRÉQ. PORTEUSE</div></div>
+    <div class="info-cell"><div class="val" id="infoBW">~2.4 kHz</div><div class="lbl">BANDE PASSANTE</div></div>
+  </div>
+</div>
+ 
+<!-- ══════════════════════ RX ══════════════════════ -->
+<div class="box">
+  <div class="box-title">
+    <div class="led" id="rxLed"></div>
+    RÉCEPTION RX
+    <span class="mode-pill">Décodage Auto</span>
+  </div>
+ 
+  <canvas id="rxCanvas" width="320" height="240"></canvas>
+ 
+  <!-- Spectrogram -->
+  <canvas id="specCanvas" width="320" height="80"></canvas>
+ 
+  <div class="btn-row">
+    <button class="btn btn-rx"   id="btnRx"   onclick="startRX()">🎙 ÉCOUTER</button>
+    <button class="btn btn-stop" id="btnRxStop" onclick="stopRX()" style="display:none">■ STOP</button>
+    <button class="btn btn-save" onclick="saveRX()">↓ SAUVER</button>
+    <label class="file-btn" style="font-size:.62rem;border-color:rgba(0,200,100,.3);color:#69f0ae">
+      🔊 DÉCODER FICHIER
+      <input type="file" accept="audio/*" style="display:none" onchange="decodeAudioFile(event)">
+    </label>
+  </div>
+ 
+  <div class="prog-wrap"><div class="prog" id="rxProg" style="background:linear-gradient(90deg,#004d30,var(--green))"></div></div>
+  <div class="status" id="rxStatus">Cliquez ÉCOUTER pour activer le microphone et décoder le signal SSTV.</div>
+ 
+  <div class="info-grid">
+    <div class="info-cell"><div class="val" id="rxLine">—</div><div class="lbl">LIGNE RX</div></div>
+    <div class="info-cell"><div class="val" id="rxSnr">— dB</div><div class="lbl">SNR</div></div>
+    <div class="info-cell"><div class="val" id="rxMode">—</div><div class="lbl">MODE DÉTECTÉ</div></div>
+  </div>
+</div>
+ 
+</div><!-- /app -->
+ 
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// MARTIN SSTV PROTOCOL CONSTANTS
+// ═══════════════════════════════════════════════════════════════════
+// Martin M1: line time = 446.446ms per line, 256 lines, 320 px
+// Frequencies: black=1500Hz, white=2300Hz, sync=1200Hz
+// VIS code M1 = 0xAC, M2 = 0x28
+ 
+const MODES = {
+  M1: {
+    name: 'Martin M1',
+    vis: 0xAC,           // VIS code
+    lineMs: 446.446,     // ms per line
+    syncPulseMs: 4.862,
+    syncPorchMs: 0.572,
+    colorPorchMs: 0.572,
+    pixelMs: 457.143 / 320, // per R,G,B channel
+    width: 320,
+    height: 256,
+    durationSec: 114.0
+  },
+  M2: {
+    name: 'Martin M2',
+    vis: 0x28,
+    lineMs: 226.798,
+    syncPulseMs: 4.862,
+    syncPorchMs: 0.572,
+    colorPorchMs: 0.572,
+    pixelMs: 228.895 / 320,
+    width: 320,
+    height: 256,
+    durationSec: 58.0
+  }
+};
+ 
+const F_SYNC   = 1200;
+const F_BLACK  = 1500;
+const F_WHITE  = 2300;
+const SAMPLE_RATE = 44100;
+ 
+// ═══════════════════════════════════════════════════════════════════
+// DRAWING ON TX CANVAS
+// ═══════════════════════════════════════════════════════════════════
+const txCanvas = document.getElementById('txCanvas');
+const txCtx    = txCanvas.getContext('2d');
+let drawing = false, currentColor = '#ffffff', brushSize = 4;
+ 
+// Init with a nice test pattern
+function initTestPattern() {
+  const W = txCanvas.width, H = txCanvas.height;
+  const colors = ['#ff0000','#ffff00','#00ff00','#00ffff','#0000ff','#ff00ff','#ffffff','#888888'];
+  colors.forEach((c,i) => {
+    txCtx.fillStyle = c;
+    txCtx.fillRect(i*(W/8), 0, W/8, H*0.7);
+  });
+  const g = txCtx.createLinearGradient(0,0,W,0);
+  g.addColorStop(0,'#000'); g.addColorStop(1,'#fff');
+  txCtx.fillStyle = g;
+  txCtx.fillRect(0, H*0.7, W, H*0.15);
+  txCtx.fillStyle = '#000';
+  txCtx.fillRect(0, H*0.85, W, H*0.15);
+  txCtx.fillStyle = '#00e5ff';
+  txCtx.font = 'bold 13px monospace';
+  txCtx.fillText('SSTV · MARTIN M1 · F4XYZ', 8, H - 5);
+}
+initTestPattern();
+ 
+txCanvas.addEventListener('mousedown', e => { drawing=true; drawDot(e); });
+txCanvas.addEventListener('mousemove', e => { if(drawing) drawDot(e); });
+txCanvas.addEventListener('mouseup',   () => drawing=false);
+txCanvas.addEventListener('mouseleave',() => drawing=false);
+txCanvas.addEventListener('touchstart', e => { drawing=true; drawDot(e.touches[0]); e.preventDefault(); }, {passive:false});
+txCanvas.addEventListener('touchmove',  e => { drawDot(e.touches[0]); e.preventDefault(); }, {passive:false});
+txCanvas.addEventListener('touchend',   () => drawing=false);
+ 
+function drawDot(e) {
+  const r = txCanvas.getBoundingClientRect();
+  const sx = txCanvas.width  / r.width;
+  const sy = txCanvas.height / r.height;
+  const x = (e.clientX - r.left) * sx;
+  const y = (e.clientY - r.top)  * sy;
+  txCtx.beginPath();
+  txCtx.arc(x, y, brushSize, 0, Math.PI*2);
+  txCtx.fillStyle = currentColor;
+  txCtx.fill();
+}
+ 
+function pickColor(el) {
+  document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+  currentColor = el.dataset.col;
+}
+ 
+function clearTx() {
+  txCtx.fillStyle='#000';
+  txCtx.fillRect(0,0,txCanvas.width,txCanvas.height);
+}
+ 
+function loadTxImage(ev) {
+  const f = ev.target.files[0]; if(!f) return;
+  const img = new Image();
+  img.onload = () => {
+    txCtx.drawImage(img,0,0,txCanvas.width,txCanvas.height);
+  };
+  img.src = URL.createObjectURL(f);
+}
+ 
+// ═══════════════════════════════════════════════════════════════════
+// TX — SSTV ENCODER  (canvas → PCM → AudioContext)
+// ═══════════════════════════════════════════════════════════════════
+let txAudioCtx = null;
+let txSource   = null;
+let txRunning  = false;
+ 
+function pixFreq(v) {
+  // v: 0..255  →  1500..2300 Hz
+  return F_BLACK + (v / 255) * (F_WHITE - F_BLACK);
+}
+ 
+function buildSSTVBuffer(mode) {
+  const M = MODES[mode];
+  const SR = SAMPLE_RATE;
+ 
+  // Grab pixel data
+  const imgData = txCtx.getImageData(0, 0, txCanvas.width, txCanvas.height);
+  const px = imgData.data; // RGBA
+ 
+  // helpers
+  const ms2smp = ms => Math.round(ms * SR / 1000);
+ 
+  // ---- measure total samples ----
+  // leader (300ms 1900Hz) + break(10ms 1200Hz) + leader2(300ms 1900Hz) + VIS(300ms)
+  // + lines * (sync + porch + R + porch + G + porch + B)
+  const leaderSmp  = ms2smp(300);
+  const breakSmp   = ms2smp(10);
+  const leader2Smp = ms2smp(300);
+  const visBitSmp  = ms2smp(30);    // each VIS bit 30ms
+  const visTotalSmp = visBitSmp * 10; // start + 8 bits + stop
+ 
+  const syncSmp  = ms2smp(M.syncPulseMs);
+  const porchSmp = ms2smp(M.syncPorchMs);
+  const chnSmp   = ms2smp(M.pixelMs * M.width);
+ 
+  const lineSmp = syncSmp + porchSmp + chnSmp + porchSmp + chnSmp + porchSmp + chnSmp;
+  const totalSmp = leaderSmp + breakSmp + leader2Smp + visTotalSmp + lineSmp * M.height;
+ 
+  const buf = new Float32Array(totalSmp);
+  let pos = 0;
+  let phase = 0;
+ 
+  function tone(freq, nSamples) {
+    const dp = (2 * Math.PI * freq) / SR;
+    for(let i=0; i<nSamples; i++) {
+      buf[pos++] = Math.sin(phase) * 0.8;
+      phase = (phase + dp) % (2*Math.PI);
+    }
+  }
+ 
+  // Leader + calibration
+  tone(1900, leaderSmp);
+  tone(1200, breakSmp);
+  tone(1900, leader2Smp);
+ 
+  // VIS code  (LSB first, even parity)
+  const vis = M.vis;
+  tone(1200, visBitSmp); // start bit
+  let parity = 0;
+  for(let b=0; b<7; b++) {
+    const bit = (vis >> b) & 1;
+    parity ^= bit;
+    tone(bit ? 1100 : 1300, visBitSmp);
+  }
+  tone(parity ? 1100 : 1300, visBitSmp); // parity bit
+  tone(1200, visBitSmp); // stop bit
+ 
+  // Lines
+  for(let y=0; y<M.height; y++) {
+    const srcY = Math.round(y * txCanvas.height / M.height);
+ 
+    // Sync pulse
+    tone(F_SYNC, syncSmp);
+    // Sync porch
+    tone(1500, porchSmp);
+ 
+    // R, G, B channels
+    for(let ch=0; ch<3; ch++) {
+      if(ch > 0) tone(1500, porchSmp); // color porch between channels
+      for(let x=0; x<M.width; x++) {
+        const srcX = Math.round(x * txCanvas.width / M.width);
+        const idx = (srcY * txCanvas.width + srcX) * 4;
+        const val = px[idx + ch]; // R=0,G=1,B=2
+        const pixSmp = ms2smp(M.pixelMs);
+        tone(pixFreq(val), pixSmp);
+      }
+    }
+  }
+ 
+  return buf;
+}
+ 
+async function startTX() {
+  if(txRunning) return;
+  txRunning = true;
+ 
+  const mode = document.getElementById('modeSelect').value;
+  const M = MODES[mode];
+ 
+  setTxLed('warn');
+  setStatus('txStatus','Encodage en cours…','run');
+  document.getElementById('btnTx').style.display='none';
+  document.getElementById('btnStop').style.display='inline-flex';
+  document.getElementById('infoTime').textContent = M.durationSec+'s';
+ 
+  // Build PCM buffer in chunks to not block UI
+  await new Promise(r=>setTimeout(r,20));
+ 
+  let pcm;
+  try {
+    pcm = buildSSTVBuffer(mode);
+  } catch(e) {
+    setStatus('txStatus','Erreur encodage: '+e.message,'err');
+    stopTX(); return;
+  }
+ 
+  txAudioCtx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: SAMPLE_RATE});
+  const audioBuf = txAudioCtx.createBuffer(1, pcm.length, SAMPLE_RATE);
+  audioBuf.getChannelData(0).set(pcm);
+ 
+  txSource = txAudioCtx.createBufferSource();
+  txSource.buffer = audioBuf;
+  txSource.connect(txAudioCtx.destination);
+ 
+  const totalSec = pcm.length / SAMPLE_RATE;
+  const startTime = txAudioCtx.currentTime;
+ 
+  txSource.start();
+  setTxLed('on');
+  setStatus('txStatus',`Émission ${M.name} — ${totalSec.toFixed(0)}s…`,'run');
+ 
+  // Progress animation
+  const progInterval = setInterval(() => {
+    if(!txRunning){ clearInterval(progInterval); return; }
+    const elapsed = txAudioCtx.currentTime - startTime;
+    const pct = Math.min(100, (elapsed / totalSec) * 100);
+    document.getElementById('txProg').style.width = pct+'%';
+    const remaining = Math.max(0, totalSec - elapsed);
+    document.getElementById('infoTime').textContent = remaining.toFixed(0)+'s';
+  }, 200);
+ 
+  txSource.onended = () => {
+    clearInterval(progInterval);
+    if(txRunning) {
+      document.getElementById('txProg').style.width='100%';
+      setStatus('txStatus','Émission terminée ✓','ok');
+      setTxLed('green');
+    }
+    stopTX();
+  };
+}
+ 
+function stopTX() {
+  txRunning = false;
+  if(txSource){ try{txSource.stop()}catch(e){} txSource=null; }
+  if(txAudioCtx){ txAudioCtx.close(); txAudioCtx=null; }
+  document.getElementById('btnTx').style.display='inline-flex';
+  document.getElementById('btnStop').style.display='none';
+  document.getElementById('txLed').className='led';
+  document.getElementById('txProg').style.width='0%';
+}
+ 
+// ═══════════════════════════════════════════════════════════════════
+// RX — SSTV DECODER  (microphone → FFT → image reconstruction)
+// ═══════════════════════════════════════════════════════════════════
+const rxCanvas = document.getElementById('rxCanvas');
+const rxCtx    = rxCanvas.getContext('2d');
+const specCanvas = document.getElementById('specCanvas');
+const specCtx    = specCanvas.getContext('2d');
+ 
+let rxAudioCtx  = null;
+let rxStream    = null;
+let rxRunning   = false;
+let rxAnimFrame = null;
+ 
+// Decoder state machine
+const RX_STATE = { WAITING_LEADER: 0, LEADER: 1, VIS: 2, LINES: 3 };
+let rxState   = RX_STATE.WAITING_LEADER;
+let rxLine    = 0;
+let rxChannel = 0; // 0=R, 1=G, 2=B
+let rxPixel   = 0;
+let rxMode    = null;
+let rxPhase   = 0; // sub-pixel accumulator
+let rxLineData = null; // Float32 R,G,B per pixel
+let rxImgData  = null;
+let rxSampleBuf= [];
+let rxSampleRate = 44100;
+ 
+// Simple FM demodulator — track instantaneous frequency via zero-cross / Goertzel
+// We use a sliding DFT approach: compute freq from phase delta of analytic signal
+let rxPrevSample = 0;
+let rxPrevPhase  = 0;
+let rxSampleAcc  = 0;
+let rxSampleAccN = 0;
+let rxSyncCount  = 0;
+let rxLeaderCount= 0;
+let rxVisBuffer  = [];
+let rxLastFreq   = 1500;
+ 
+// Pixel accumulator
+let rxPixAcc = 0, rxPixAccN = 0;
+let rxChunkMs = 0; // ms accumulated this channel pixel
+ 
+function resetDecoder() {
+  rxState = RX_STATE.WAITING_LEADER;
+  rxLine=0; rxChannel=0; rxPixel=0;
+  rxPhase=0; rxSyncCount=0; rxLeaderCount=0;
+  rxVisBuffer=[]; rxSampleBuf=[];
+  rxImgData = rxCtx.createImageData(rxCanvas.width, rxCanvas.height);
+  rxLineData = new Float32Array(rxCanvas.width * 3);
+  rxPixAcc=0; rxPixAccN=0; rxChunkMs=0;
+}
+ 
+// Instantaneous frequency via Hilbert phase derivative
+// We use a small Goertzel + atan2 approach per sample block
+function estimateFreq(samples, sr) {
+  // Use atan2 demodulator (fast FM demod)
+  let freqs = [];
+  for(let i=1; i<samples.length; i++) {
+    const cur = samples[i], prev = samples[i-1];
+    // phase increment via cross product trick
+    // For a pure sine: freq ≈ asin(s[n]*s'[n-1] - s[n-1]*s'[n]) / (2π/sr)
+    // Simpler: use zero-crossing interpolation
+    freqs.push(rxLastFreq); // fallback
+  }
+  // Better: accumulate atan2-based FM demod
+  // We'll use a short-time approach
+  return freqs;
+}
+ 
+// Main FM demodulator: processes Float32Array samples → frequency array
+function fmDemod(samples, sr) {
+  const freqs = new Float32Array(samples.length);
+  let prevI = 0, prevQ = 0;
+  // Bandpass filter state (IIR, centered 1900Hz BW ~2kHz)
+  let x1=0,x2=0,y1=0,y2=0;
+  const fc = 1900/sr, bw = 900/sr;
+  // Simple 2nd order BPF coefficients
+  const r = 1 - Math.PI * bw;
+  const a1 = -2*r*Math.cos(2*Math.PI*fc);
+  const a2 = r*r;
+  const b0 = 1-r;
+ 
+  for(let n=0; n<samples.length; n++) {
+    // BPF
+    const x0 = samples[n];
+    const y0 = b0*x0 - b0*x2 - a1*y1 - a2*y2;
+    x2=x1; x1=x0; y2=y1; y1=y0;
+ 
+    // Quadrature demodulator
+    // analytic: I = y0, Q = Hilbert(y0) ≈ delayed by π/2
+    // Approximate Hilbert with 90° phase: use y1 as Q
+    const I = y0, Q = y1;
+    // Instantaneous freq = d(phase)/dt
+    const prod = I*prevI + Q*prevQ;
+    const cross= Q*prevI - I*prevQ;
+    const mag  = Math.sqrt(I*I+Q*Q) + 1e-10;
+    freqs[n] = Math.atan2(cross, prod * mag) * sr / (2*Math.PI) + 1500;
+    prevI=I; prevQ=Q;
+  }
+  return freqs;
+}
+ 
+// Process a buffer of samples through the state machine
+function processSamples(samples, sr) {
+  const freqs = fmDemod(samples, sr);
+  const smpPerMs = sr / 1000;
+  const M = rxMode || MODES['M1'];
+ 
+  for(let i=0; i<freqs.length; i++) {
+    const f = freqs[i];
+    rxLastFreq = f;
+    const ms = 1000 / sr; // ms per sample
+ 
+    switch(rxState) {
+      case RX_STATE.WAITING_LEADER: {
+        // Detect 1900Hz leader for at least 100ms
+        if(f > 1800 && f < 2000) { rxLeaderCount++; }
+        else { rxLeaderCount = 0; }
+        if(rxLeaderCount > smpPerMs * 100) {
+          rxState = RX_STATE.LEADER;
+          rxLeaderCount = 0;
+          setStatus('rxStatus','Leader détecté… attente VIS','run');
+        }
+        break;
+      }
+      case RX_STATE.LEADER: {
+        // Detect 1200Hz break (>= 5ms) → start VIS
+        if(f < 1250 && f > 1150) { rxSyncCount++; }
+        else {
+          if(rxSyncCount > smpPerMs * 5) {
+            rxState = RX_STATE.VIS;
+            rxVisBuffer = [];
+            rxSyncCount = 0;
+            rxChunkMs = 0;
+          } else { rxSyncCount = 0; }
+          if(f < 1800 || f > 2000) rxLeaderCount = 0; // lost leader
+        }
+        break;
+      }
+      case RX_STATE.VIS: {
+        // Collect 10 bits × 30ms each
+        rxChunkMs += ms;
+        rxPixAcc  += f;
+        rxPixAccN ++;
+        if(rxChunkMs >= 28) { // ~30ms
+          const avgF = rxPixAcc / rxPixAccN;
+          rxVisBuffer.push(avgF < 1200 ? 1 : 0);
+          rxChunkMs=0; rxPixAcc=0; rxPixAccN=0;
+        }
+        if(rxVisBuffer.length >= 10) {
+          // Decode VIS: bits 1..8 = data, LSB first
+          let vis=0;
+          for(let b=0;b<7;b++) vis |= (rxVisBuffer[b+1] << b);
+          let detMode = 'M1';
+          if(vis === MODES['M1'].vis) detMode='M1';
+          else if(vis === MODES['M2'].vis) detMode='M2';
+          rxMode = MODES[detMode];
+          document.getElementById('rxMode').textContent = rxMode.name;
+          rxState = RX_STATE.LINES;
+          rxLine=0; rxChannel=0; rxPixel=0;
+          rxChunkMs=0; rxPixAcc=0; rxPixAccN=0;
+          rxImgData = rxCtx.createImageData(rxCanvas.width, rxCanvas.height);
+          rxLineData = new Float32Array(rxCanvas.width * 3);
+          setStatus('rxStatus',`VIS OK (0x${vis.toString(16).toUpperCase()}) — Mode: ${rxMode.name} — Décodage…`,'run');
+          setRxLed('on');
+        }
+        break;
+      }
+      case RX_STATE.LINES: {
+        if(!rxMode) break;
+        const Mmode = rxMode;
+ 
+        // Line structure: sync(4.86ms) + porch(0.57ms) + R(pixMs*W) + porch + G + porch + B
+        // We use a simple time-based state machine per line
+        rxChunkMs += ms;
+        rxPixAcc  += f;
+        rxPixAccN ++;
+ 
+        // --- SYNC detection ---
+        // We look for ~1200Hz for syncPulseMs at start of each line
+        // For simplicity, use time-based advancement after sync is found
+ 
+        // Helper chunk thresholds
+        const syncEnd  = Mmode.syncPulseMs + Mmode.syncPorchMs;
+        const ch0End   = syncEnd + Mmode.pixelMs * Mmode.width;
+        const porch1End= ch0End + Mmode.colorPorchMs;
+        const ch1End   = porch1End + Mmode.pixelMs * Mmode.width;
+        const porch2End= ch1End + Mmode.colorPorchMs;
+        const ch2End   = porch2End + Mmode.pixelMs * Mmode.width;
+ 
+        // Pixel sampling: when we've accumulated one pixel's worth of time
+        if(rxChunkMs >= Mmode.pixelMs && rxPixel < Mmode.width) {
+          const curMs = rxChunkMs; // how far into line
+          // Determine which region we're in
+          if(curMs >= syncEnd && curMs < ch0End) {
+            // R channel
+            if(rxChannel === 0) commitPixel(0);
+          } else if(curMs >= porch1End && curMs < ch1End) {
+            if(rxChannel === 1) commitPixel(1);
+          } else if(curMs >= porch2End && curMs < ch2End) {
+            if(rxChannel === 2) commitPixel(2);
+          }
+        }
+ 
+        // Line end
+        if(rxChunkMs >= ch2End) {
+          // Flush remaining pixels
+          flushLine();
+          rxChunkMs = 0;
+          rxLine++;
+          rxChannel=0; rxPixel=0;
+          rxPixAcc=0; rxPixAccN=0;
+ 
+          document.getElementById('rxLine').textContent = rxLine + '/' + Mmode.height;
+          const pct = (rxLine / Mmode.height) * 100;
+          document.getElementById('rxProg').style.width = pct+'%';
+ 
+          // Draw image periodically
+          if(rxLine % 4 === 0) {
+            rxCtx.putImageData(rxImgData, 0, 0);
+          }
+ 
+          if(rxLine >= Mmode.height) {
+            rxCtx.putImageData(rxImgData, 0, 0);
+            setStatus('rxStatus',`Image reçue ✓ (${Mmode.name}, ${Mmode.width}×${Mmode.height})`,'ok');
+            setRxLed('green');
+            rxState = RX_STATE.WAITING_LEADER;
+            rxLine=0;
+            rxMode=null;
+            document.getElementById('rxProg').style.width='0%';
+          }
+        }
+        break;
+      }
+    }
+  }
+}
+ 
+// Track pixel accumulation per channel
+let rxChanPixAcc = [[],[],[]]; // per channel, per pixel: [accumFreqs]
+ 
+function commitPixel(ch) {
+  const avgF = rxPixAcc / Math.max(1, rxPixAccN);
+  const val  = Math.round(Math.max(0, Math.min(255, (avgF - F_BLACK) / (F_WHITE - F_BLACK) * 255)));
+  if(rxPixel < (rxMode?.width || 320)) {
+    rxLineData[rxPixel * 3 + ch] = val;
+  }
+  rxPixAcc=0; rxPixAccN=0;
+  rxPixel++;
+  if(rxPixel >= (rxMode?.width||320)) {
+    rxPixel=0;
+    rxChannel=(rxChannel+1)%3;
+  }
+}
+ 
+function flushLine() {
+  if(!rxImgData || !rxMode) return;
+  const W = rxMode.width;
+  const canvasW = rxCanvas.width;
+  const y = Math.round(rxLine * rxCanvas.height / rxMode.height);
+  const yh= Math.round((rxLine+1) * rxCanvas.height / rxMode.height);
+  for(let py=y; py<yh; py++) {
+    for(let x=0; x<canvasW; x++) {
+      const srcX = Math.round(x * W / canvasW);
+      const idx  = (py * canvasW + x) * 4;
+      rxImgData.data[idx+0] = rxLineData[Math.min(srcX,W-1)*3+0];
+      rxImgData.data[idx+1] = rxLineData[Math.min(srcX,W-1)*3+1];
+      rxImgData.data[idx+2] = rxLineData[Math.min(srcX,W-1)*3+2];
+      rxImgData.data[idx+3] = 255;
+    }
+  }
+}
+ 
+// Spectrogram
+const specW = specCanvas.width, specH = specCanvas.height;
+function drawSpec(analyser) {
+  const fftSize = analyser.fftSize;
+  const freq = new Float32Array(analyser.frequencyBinCount);
+  analyser.getFloatFrequencyData(freq);
+ 
+  // Shift left
+  const img = specCtx.getImageData(1, 0, specW-1, specH);
+  specCtx.putImageData(img, 0, 0);
+  specCtx.clearRect(specW-1, 0, 1, specH);
+ 
+  const binHz = rxSampleRate / fftSize;
+  for(let y=0; y<specH; y++) {
+    const hz = 800 + (specH-y)/specH * 2400; // 800..3200Hz
+    const bin = Math.round(hz / binHz);
+    const db  = freq[Math.min(bin, freq.length-1)];
+    const v   = Math.max(0, (db + 100) / 60); // normalize
+    const r   = Math.min(255, v*300|0);
+    const g   = Math.max(0, (v-0.4)*400|0);
+    const b   = Math.min(255, 50 + v*200|0);
+    specCtx.fillStyle = `rgb(${r},${g},${b})`;
+    specCtx.fillRect(specW-1, y, 1, 1);
+  }
+ 
+  // Freq markers
+  specCtx.fillStyle = 'rgba(0,229,255,0.5)';
+  specCtx.font = '8px monospace';
+  [1200,1500,2300].forEach(f => {
+    const y = specH - ((f - 800) / 2400) * specH;
+    specCtx.fillRect(specW-8, y, 8, 1);
+  });
+ 
+  rxAnimFrame = requestAnimationFrame(() => drawSpec(analyser));
+}
+ 
+async function startRX() {
+  if(rxRunning) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{
+      sampleRate: 44100, echoCancellation: false,
+      noiseSuppression: false, autoGainControl: false
+    }});
+    rxStream = stream;
+    rxAudioCtx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 44100});
+    rxSampleRate = rxAudioCtx.sampleRate;
+    const source = rxAudioCtx.createMediaStreamSource(stream);
+ 
+    // Analyser for spectrogram
+    const analyser = rxAudioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+ 
+    // ScriptProcessor for decoding
+    const bufSize = 4096;
+    const proc = rxAudioCtx.createScriptProcessor(bufSize, 1, 1);
+    source.connect(proc);
+    proc.connect(rxAudioCtx.destination);
+ 
+    resetDecoder();
+    rxRunning = true;
+    setRxLed('on');
+    document.getElementById('btnRx').style.display='none';
+    document.getElementById('btnRxStop').style.display='inline-flex';
+    setStatus('rxStatus','Écoute active — En attente du signal SSTV (leader 1900Hz)…','run');
+    document.getElementById('rxMode').textContent='Scan…';
+ 
+    proc.onaudioprocess = e => {
+      const samples = e.inputBuffer.getChannelData(0);
+      const snr = computeSNR(samples);
+      document.getElementById('rxSnr').textContent = snr.toFixed(1)+' dB';
+      processSamples(samples, rxSampleRate);
+    };
+ 
+    drawSpec(analyser);
+  } catch(e) {
+    setStatus('rxStatus','Erreur micro: '+e.message,'err');
+    setRxLed('off');
+  }
+}
+ 
+function stopRX() {
+  rxRunning = false;
+  if(rxStream){ rxStream.getTracks().forEach(t=>t.stop()); rxStream=null; }
+  if(rxAudioCtx){ rxAudioCtx.close(); rxAudioCtx=null; }
+  if(rxAnimFrame){ cancelAnimationFrame(rxAnimFrame); rxAnimFrame=null; }
+  document.getElementById('btnRx').style.display='inline-flex';
+  document.getElementById('btnRxStop').style.display='none';
+  setRxLed('off');
+  setStatus('rxStatus','Réception arrêtée.','');
+}
+ 
+function computeSNR(samples) {
+  let sum=0, peak=0;
+  for(let s of samples){ sum+=s*s; if(Math.abs(s)>peak) peak=Math.abs(s); }
+  const rms = Math.sqrt(sum/samples.length);
+  return rms > 0 ? 20*Math.log10(peak/(rms+1e-10)) : -60;
+}
+ 
+function saveRX() {
+  const a = document.createElement('a');
+  a.href = rxCanvas.toDataURL('image/png');
+  a.download = 'sstv_rx_'+Date.now()+'.png';
+  a.click();
+}
+ 
+// Decode audio file (WAV/MP3)
+async function decodeAudioFile(ev) {
+  const f = ev.target.files[0]; if(!f) return;
+  setStatus('rxStatus','Chargement fichier audio…','run');
+ 
+  const arrBuf = await f.arrayBuffer();
+  const ctx = new (window.AudioContext||window.webkitAudioContext)({sampleRate:44100});
+  try {
+    const decoded = await ctx.decodeAudioData(arrBuf);
+    const samples = decoded.getChannelData(0);
+    rxSampleRate  = decoded.sampleRate;
+    resetDecoder();
+    setRxLed('on');
+    setStatus('rxStatus',`Décodage fichier (${(samples.length/rxSampleRate).toFixed(1)}s)…`,'run');
+ 
+    // Process in chunks
+    const CHUNK = 4096;
+    for(let i=0; i<samples.length; i+=CHUNK) {
+      processSamples(samples.subarray(i, i+CHUNK), rxSampleRate);
+      if(i % (CHUNK*20) === 0) {
+        const pct = (i/samples.length*100).toFixed(0);
+        document.getElementById('rxProg').style.width = pct+'%';
+        await new Promise(r=>setTimeout(r,0)); // yield to UI
+      }
+    }
+    rxCtx.putImageData(rxImgData, 0, 0);
+    ctx.close();
+  } catch(e) {
+    setStatus('rxStatus','Erreur décodage: '+e.message,'err');
+    ctx.close();
+  }
+}
+ 
+// ═══════════════════════════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function setStatus(id, msg, type) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.className = 'status ' + (type||'');
+}
+ 
+function setTxLed(state) {
+  const l = document.getElementById('txLed');
+  l.className = 'led';
+  if(state==='on')    { l.className='led warn on'; }
+  else if(state==='green'){ l.className='led green'; }
+  else if(state==='warn') { l.className='led warn on'; }
+}
+ 
+function setRxLed(state) {
+  const l = document.getElementById('rxLed');
+  l.className = 'led';
+  if(state==='on')    { l.className='led green on'; }
+  else if(state==='green'){ l.className='led green'; }
+  else if(state==='off')  { l.className='led'; }
+}
+ 
+// Init RX canvas
+rxCtx.fillStyle='#000'; rxCtx.fillRect(0,0,rxCanvas.width,rxCanvas.height);
+rxCtx.fillStyle='rgba(0,229,255,0.12)';
+rxCtx.font='13px Orbitron, monospace';
+rxCtx.fillStyle='#1a4a6a';
+rxCtx.fillRect(0,0,rxCanvas.width,rxCanvas.height);
+rxCtx.fillStyle='rgba(0,229,255,0.25)';
+rxCtx.font='bold 14px monospace';
+rxCtx.textAlign='center';
+rxCtx.fillText('En attente du signal SSTV…', rxCanvas.width/2, rxCanvas.height/2-10);
+rxCtx.font='10px monospace';
+rxCtx.fillStyle='rgba(0,100,150,0.6)';
+rxCtx.fillText('Cliquez ÉCOUTER puis faites jouer le signal', rxCanvas.width/2, rxCanvas.height/2+12);
+rxCtx.textAlign='left';
+ 
+// Spec canvas
+specCtx.fillStyle='#000'; specCtx.fillRect(0,0,specW,specH);
+specCtx.fillStyle='rgba(0,229,255,0.3)';
+specCtx.font='9px monospace';
+['1200','1500','2300'].forEach((f,i)=>{
+  const y = specH - ((+f - 800) / 2400) * specH;
+  specCtx.fillText(f+'Hz', 2, y+3);
+});
+ 
+// Mode info
+document.getElementById('infoTime').textContent = MODES['M1'].durationSec+'s';
+</script>
+</body>
+</html>
